@@ -29,7 +29,7 @@
   .intro{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:22px}
   .intro h2{margin:0 0 8px;font-size:22px}
   .intro ul{margin:8px 0 0;padding-left:20px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
   .sim{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
   .sim h3{margin:0;font-size:18px}
   .sim .hist{font-size:14px;color:var(--muted);min-height:42px}
@@ -79,6 +79,8 @@
   .filters{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
   .filters .btn{padding:6px 12px;font-size:14px}
   .filters .btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .sect{font-size:19px;margin:28px 0 12px}
+  .sim.rnd{border-style:dashed;background:#fbfcff}
   footer{text-align:center;font-size:13px;color:var(--muted);padding:20px}
 </style>
 </head>
@@ -87,57 +89,102 @@
 <main id="app"></main>
 <footer>Entraînement personnel non officiel · Questions originales inspirées du programme publié et d'annales de concours (GATE DA)</footer>
 
-<script src="questions.js"></script>
+<script src="questions.js" charset="utf-8"></script>
+<script src="bank2.js" charset="utf-8"></script>
+<script src="gen.js" charset="utf-8"></script>
 <script>
 const TOPICS={LA:"Algèbre linéaire",PS:"Probabilités & statistiques",AN:"Analyse & optimisation",ML:"Machine Learning",PR:"Programmation & algorithmes"};
 const COLORS={LA:"#1d4ed8",PS:"#7c3aed",AN:"#0e7490",ML:"#c2410c",PR:"#15803d"};
-const DURATION=60*60; // secondes
-const KEY="simMSc_results_v1";
+// Répartition : [questions rédigées, questions générées] par matière
+const MODES={
+  full:{label:"Simulation complète",n:12,dur:60,mix:{LA:[4,6],PS:[4,6],AN:[2,4],ML:[5,2],PR:[4,3]}},
+  short:{label:"Simulation express",n:6,dur:30,mix:{LA:[2,3],PS:[2,3],AN:[1,2],ML:[3,1],PR:[2,1]}}
+};
+const KEY="simMSc_results_v2", OPT="simMSc_opts_v2";
 const app=document.getElementById("app"), timerEl=document.getElementById("timer");
 let S=null, tick=null;
 
-function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
-function fmt(s){ // texte + matrices {{M:a,b;c,d}}
-  return esc(s).replace(/\{\{M:([^}]+)\}\}/g,(_,m)=>'<table class="mx">'+m.split(";").map(r=>"<tr>"+r.split(",").map(c=>"<td>"+c.trim()+"</td>").join("")+"</tr>").join("")+"</table>");
+// ---------- Banque ----------
+const BANK={};
+SIMS.flat().concat(EXTRA).forEach(q=>{(BANK[q.t]=BANK[q.t]||[]).push(q)});
+const ORDER={};
+for(const t in BANK){R=RNG(hashStr("bank-"+t));ORDER[t]=shufR(BANK[t])}R=Math.random;
+function handPick(mode,i,t){
+  const h=MODES[mode].mix[t][0],arr=ORDER[t];
+  const off=mode==="full"?i*h:MODES.full.n*MODES.full.mix[t][0]+i*h;
+  return Array.from({length:h},(_,k)=>arr[(off+k)%arr.length]);
 }
+function buildSim(mode,i){
+  const out=[],rnd=i==="rnd";
+  for(const t in MODES[mode].mix){
+    const [h,g]=MODES[mode].mix[t];
+    const hand=rnd?shuffle(BANK[t]).slice(0,h):handPick(mode,i,t);
+    const gen=genTopic(t,g,rnd?Math.floor(Math.random()*4e9):hashStr(mode+"-"+i+"-"+t));
+    out.push(...hand,...gen);
+  }
+  return out;
+}
+
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+function fmt(s){return esc(s).replace(/\{\{M:([^}]+)\}\}/g,(_,m)=>'<table class="mx">'+m.split(";").map(r=>"<tr>"+r.split(",").map(c=>"<td>"+c.trim()+"</td>").join("")+"</tr>").join("")+"</table>")}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
-function save(d){localStorage.setItem(KEY,JSON.stringify(d))}
+function load(k=KEY){try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}}
+function save(d,k=KEY){localStorage.setItem(k,JSON.stringify(d))}
 function mmss(s){s=Math.max(0,s);return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")}
 const L="ABCD";
+function durOf(mode){return mode==="full"&&load(OPT).strict?45:MODES[mode].dur}
 
 // ---------- Accueil ----------
+function card(mode,i,hist){
+  const id=mode+"-"+i,h=hist[id]||[],n=MODES[mode].n?0:0;
+  const tot=Object.values(MODES[mode].mix).reduce((s,x)=>s+x[0]+x[1],0);
+  const best=h.length?Math.max(...h.map(r=>r.score)):null,last=h[h.length-1];
+  const name=i==="rnd"?"Simulation surprise":`${mode==="full"?"Complète":"Express"} ${i+1}`;
+  return `<div class="sim ${i==="rnd"?"rnd":""}"><div><span class="tag">${tot} questions · ${durOf(mode)} min</span></div>
+    <h3>${name}</h3>
+    <div class="hist">${i==="rnd"?"Questions nouvelles à chaque fois.<br>":""}${h.length?`Meilleur : <b>${best}/${tot}</b> (${Math.round(best/tot*100)} %) · ${h.length} tentative${h.length>1?"s":""}<br>Dernière : ${last.score}/${tot} · ${new Date(last.date).toLocaleDateString("fr-FR")}`:(i==="rnd"?"":"Pas encore tentée")}</div>
+    <button class="btn ${h.length?"":"primary"}" onclick="start('${mode}',${i==="rnd"?"'rnd'":i})">${h.length?"Recommencer":"Commencer"}</button></div>`;
+}
+function weakPanel(hist){
+  const agg={};let n=0;
+  Object.values(hist).flat().forEach(r=>{if(!r.by)return;n++;for(const t in r.by){agg[t]=agg[t]||{ok:0,n:0};agg[t].ok+=r.by[t].ok;agg[t].n+=r.by[t].n}});
+  if(!n)return"";
+  const rows=Object.keys(TOPICS).filter(t=>agg[t]).map(t=>({t,p:Math.round(agg[t].ok/agg[t].n*100)})).sort((a,b)=>a.p-b.p);
+  return `<section class="topics"><b>Ton bilan sur ${n} tentative${n>1?"s":""}</b> <span class="muted">— de la matière la plus faible à la plus forte</span>
+   ${rows.map(({t,p})=>{const c=p>=75?"var(--ok)":p>=50?"var(--warn)":"var(--bad)";return `<div class="trow"><span>${TOPICS[t]}</span><div class="track"><div class="fill" style="width:${p}%;background:${c}"></div></div><b style="text-align:right">${p} %</b></div>`}).join("")}
+   <p class="muted" style="margin:8px 0 0;font-size:14px">Conseil : révise d'abord « ${TOPICS[rows[0].t]} » dans le cours PDF, puis lance une simulation express.</p></section>`;
+}
 function home(){
   clearInterval(tick); timerEl.hidden=true; S=null; window.onbeforeunload=null;
-  const hist=load();
+  const hist=load(),strict=!!load(OPT).strict;
   app.innerHTML=`
   <section class="intro">
-    <h2>6 simulations du test d'entrée</h2>
-    <p class="muted" style="margin:0">Format calqué sur l'examen en ligne décrit par l'université : QCM en anglais, une seule bonne réponse, sans points négatifs.</p>
+    <h2>Simulateur du test d'entrée — MSc in AI</h2>
+    <p class="muted" style="margin:0">Format calqué sur la documentation officielle de l'examen en ligne : QCM en anglais, une seule bonne réponse, <b>sans points négatifs</b>, mathématiques (algèbre linéaire, probabilités, analyse, optimisation, trigonométrie), programmation (Python, structures de données, algorithmes) et machine learning.</p>
     <ul>
-      <li><b>40 questions</b> en <b>60 minutes</b>, soumission automatique à la fin du temps.</li>
-      <li>Répartition : algèbre linéaire (10), probabilités et statistiques (10), analyse et optimisation (6), machine learning (7), programmation et algorithmes (7).</li>
-      <li>Conditions réelles : feuille, stylo et calculatrice uniquement. Pas de téléphone ni de notes.</li>
-      <li>Réponds à <b>toutes</b> les questions : une mauvaise réponse ne coûte rien.</li>
-      <li>À la fin : score, détail par matière et correction expliquée en français.</li>
+      <li><b>Simulations complètes</b> : 40 questions en 60 minutes. Le format officiel publié était 40 questions en <b>45 minutes</b> : active le chrono strict quand tu te sens prêt.</li>
+      <li><b>Simulations express</b> : 20 questions en 30 minutes, pour une séance courte.</li>
+      <li>Chaque simulation mélange des <b>questions rédigées</b> (concepts, Python, ML) et des <b>questions de calcul générées</b> dont la réponse est calculée automatiquement.</li>
+      <li><b>Simulation surprise</b> : de nouvelles questions à chaque lancement, à l'infini.</li>
+      <li>Conditions réelles : feuille, stylo, pas de téléphone. Réponds à <b>toutes</b> les questions.</li>
     </ul>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600;cursor:pointer"><input type="checkbox" ${strict?"checked":""} onchange="save({...load(OPT),strict:this.checked},OPT);home()"> Chrono strict pour les simulations complètes (45 min au lieu de 60)</label>
   </section>
-  <div class="grid">${SIMS.map((qs,i)=>{
-    const h=hist[i]||[]; const best=h.length?Math.max(...h.map(r=>r.score)):null; const last=h[h.length-1];
-    return `<div class="sim"><div><span class="tag">${qs.length} questions · 60 min</span></div>
-      <h3>Simulation ${i+1}</h3>
-      <div class="hist">${h.length?`Meilleur score : <b>${best}/${qs.length}</b> (${Math.round(best/qs.length*100)} %)<br>Dernière tentative : ${last.score}/${qs.length} · ${new Date(last.date).toLocaleDateString("fr-FR")} · ${h.length} tentative${h.length>1?"s":""}`:"Pas encore tentée"}</div>
-      <button class="btn primary" onclick="start(${i})">${h.length?"Recommencer":"Commencer"}</button></div>`}).join("")}
-  </div>
-  ${Object.keys(hist).length?`<p style="margin-top:22px"><button class="btn danger" onclick="if(confirm('Effacer tout l\\'historique des scores ?')){localStorage.removeItem(KEY);home()}">Effacer l'historique</button></p>`:""}`;
+  ${weakPanel(hist)}
+  <h2 class="sect">Simulations complètes <span class="muted">· 40 questions · ${durOf("full")} min</span></h2>
+  <div class="grid">${Array.from({length:MODES.full.n},(_,i)=>card("full",i,hist)).join("")}${card("full","rnd",hist)}</div>
+  <h2 class="sect">Simulations express <span class="muted">· 20 questions · 30 min</span></h2>
+  <div class="grid">${Array.from({length:MODES.short.n},(_,i)=>card("short",i,hist)).join("")}${card("short","rnd",hist)}</div>
+  ${Object.keys(hist).length?`<p style="margin-top:26px"><button class="btn danger" onclick="if(confirm('Effacer tout l\\'historique des scores ?')){localStorage.removeItem(KEY);home()}">Effacer l'historique</button></p>`:""}`;
   window.scrollTo(0,0);
 }
 
 // ---------- Examen ----------
-function start(i){
-  if(!confirm(`Commencer la simulation ${i+1} ?\n\nLe chronomètre de 60 minutes démarre immédiatement.`))return;
-  const qs=shuffle(SIMS[i].map((q,k)=>({...q,k}))).map(q=>{const order=shuffle([0,1,2,3]);return {...q,order}});
-  S={sim:i,qs,ans:Array(qs.length).fill(null),flag:Array(qs.length).fill(false),cur:0,end:Date.now()+DURATION*1000,startedAt:Date.now()};
+function start(mode,i){
+  const dur=durOf(mode),name=i==="rnd"?"Simulation surprise":`${MODES[mode].label} ${i+1}`;
+  if(!confirm(`Commencer : ${name} ?\n\nLe chronomètre de ${dur} minutes démarre immédiatement.`))return;
+  const qs=shuffle(buildSim(mode,i)).map(q=>({...q,order:shuffle([0,1,2,3])}));
+  S={mode,sim:i,name,dur:dur*60,qs,ans:Array(qs.length).fill(null),flag:Array(qs.length).fill(false),cur:0,end:Date.now()+dur*60000,startedAt:Date.now()};
   timerEl.hidden=false; tick=setInterval(updTimer,500); updTimer();
   window.onbeforeunload=()=>"Simulation en cours";
   render();
@@ -162,10 +209,11 @@ function render(){
     </div>
    </section>
    <aside class="side">
-    <b>Navigation</b>
+    <b>${esc(S.name)}</b>
     <div class="dots">${S.qs.map((_,k)=>`<div class="dot ${S.ans[k]!==null?"ans":""} ${S.flag[k]?"flag":""} ${k===S.cur?"cur":""}" onclick="go(${k})">${k+1}</div>`).join("")}</div>
     <div class="legend"><span class="l1">Répondue (${S.ans.filter(a=>a!==null).length}/${n})</span><span class="l2">Marquée pour revoir</span></div>
-    <button class="btn primary" style="width:100%;margin-top:14px" onclick="finish(false)">Terminer le test</button>
+    <p class="muted" style="font-size:12.5px;margin:10px 0 0">Rythme conseillé : ${Math.round(S.dur/n)} s par question.</p>
+    <button class="btn primary" style="width:100%;margin-top:12px" onclick="finish(false)">Terminer le test</button>
    </aside></div>`;
 }
 function pick(oi){S.ans[S.cur]=oi;render()}
@@ -184,25 +232,25 @@ function finish(auto){
     if(!confirm(empty?`Il reste ${empty} question(s) sans réponse.\nUne réponse au hasard ne coûte rien.\n\nTerminer quand même ?`:"Terminer et voir la correction ?"))return;
   }
   clearInterval(tick); window.onbeforeunload=null; S.done=true; timerEl.hidden=true;
-  const used=Math.min(DURATION,Math.round((Date.now()-S.startedAt)/1000));
+  const used=Math.min(S.dur,Math.round((Date.now()-S.startedAt)/1000));
   const score=S.qs.reduce((s,q,k)=>s+(S.ans[k]===q.a?1:0),0);
-  const hist=load(); (hist[S.sim]=hist[S.sim]||[]).push({score,date:Date.now(),time:used}); save(hist);
-  S.result={score,used,auto}; S.filter="all";
+  const by={}; S.qs.forEach((q,k)=>{by[q.t]=by[q.t]||{ok:0,n:0};by[q.t].n++;if(S.ans[k]===q.a)by[q.t].ok++});
+  const hist=load(),id=S.mode+"-"+S.sim; (hist[id]=hist[id]||[]).push({score,date:Date.now(),time:used,by}); save(hist);
+  S.result={score,used,auto,by}; S.filter="all";
   results(); window.scrollTo(0,0);
 }
 
 // ---------- Résultats ----------
 function results(){
-  const {score,used,auto}=S.result, n=S.qs.length, pct=Math.round(score/n*100);
-  const v=pct>=75?["v-ok","Très bon niveau. Continue à t'entraîner en conditions réelles."]:pct>=55?["v-mid","Niveau correct. Retravaille les matières les plus faibles ci-dessous."]:["v-bad","À renforcer. Reprends les bases des matières en rouge, puis refais cette simulation."];
-  const by={}; S.qs.forEach((q,k)=>{by[q.t]=by[q.t]||{ok:0,n:0};by[q.t].n++;if(S.ans[k]===q.a)by[q.t].ok++});
+  const {score,used,auto,by}=S.result, n=S.qs.length, pct=Math.round(score/n*100);
+  const v=pct>=75?["v-ok","Très bon niveau. Continue à t'entraîner en conditions réelles."]:pct>=55?["v-mid","Niveau correct. Retravaille les matières les plus faibles ci-dessous."]:["v-bad","À renforcer. Reprends les notions des matières en rouge dans le cours, puis refais cette simulation."];
   const f=S.filter;
   const list=S.qs.map((q,k)=>({q,k,st:S.ans[k]===null?"skip":S.ans[k]===q.a?"ok":"bad"})).filter(x=>f==="all"||(f==="wrong"?x.st!=="ok":x.q.t===f));
   app.innerHTML=`
   <section class="score">
-    <div><div class="muted">Simulation ${S.sim+1}</div><div class="big">${score} / ${n}</div><div class="muted">${pct} % · temps utilisé ${mmss(used)}${auto?" · temps écoulé":""}</div></div>
+    <div><div class="muted">${esc(S.name)}</div><div class="big">${score} / ${n}</div><div class="muted">${pct} % · temps utilisé ${mmss(used)} / ${mmss(S.dur)}${auto?" · temps écoulé":""}</div></div>
     <div style="flex:1;min-width:240px"><span class="verdict ${v[0]}">${v[1]}</span></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" onclick="home()">← Accueil</button><button class="btn primary" onclick="start(${S.sim})">Refaire</button></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" onclick="home()">← Accueil</button><button class="btn primary" onclick="start('${S.mode}',${S.sim==="rnd"?"'rnd'":S.sim})">Refaire</button></div>
   </section>
   <section class="topics"><b>Score par matière</b>
     ${Object.keys(TOPICS).filter(t=>by[t]).map(t=>{const p=Math.round(by[t].ok/by[t].n*100);const c=p>=75?"var(--ok)":p>=50?"var(--warn)":"var(--bad)";

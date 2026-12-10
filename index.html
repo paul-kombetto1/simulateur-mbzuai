@@ -169,6 +169,8 @@ function home(){
       <li>Conditions réelles : feuille, stylo, pas de téléphone. Réponds à <b>toutes</b> les questions.</li>
     </ul>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600;cursor:pointer"><input type="checkbox" ${strict?"checked":""} onchange="save({...load(OPT),strict:this.checked},OPT);home()"> Chrono strict pour les simulations complètes (45 min au lieu de 60)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600;cursor:pointer"><input type="checkbox" ${load(OPT).byTopic?"checked":""} onchange="save({...load(OPT),byTopic:this.checked},OPT);home()"> Questions rangées par matière (entraînement) : algèbre linéaire → probabilités → analyse → machine learning → programmation</label>
+    <p class="muted" style="margin:4px 0 0 26px;font-size:14px">Décoché, les matières sont mélangées comme dans un vrai test. La documentation officielle ne précise pas l'ordre des questions : entraîne-toi aussi en mode mélangé avant le jour J.</p>
   </section>
   ${weakPanel(hist)}
   <h2 class="sect">Simulations complètes <span class="muted">· 40 questions · ${durOf("full")} min</span></h2>
@@ -183,7 +185,10 @@ function home(){
 function start(mode,i){
   const dur=durOf(mode),name=i==="rnd"?"Simulation surprise":`${MODES[mode].label} ${i+1}`;
   if(!confirm(`Commencer : ${name} ?\n\nLe chronomètre de ${dur} minutes démarre immédiatement.`))return;
-  const qs=shuffle(buildSim(mode,i)).map(q=>({...q,order:shuffle([0,1,2,3])}));
+  const raw=buildSim(mode,i);
+  // Mode « par matière » : algèbre → probas → analyse → ML → programmation (mélange seulement à l'intérieur de chaque matière)
+  const ordered=load(OPT).byTopic?Object.keys(TOPICS).flatMap(t=>shuffle(raw.filter(q=>q.t===t))):shuffle(raw);
+  const qs=ordered.map(q=>({...q,order:shuffle([0,1,2,3])}));
   S={mode,sim:i,name,dur:dur*60,qs,ans:Array(qs.length).fill(null),flag:Array(qs.length).fill(false),cur:0,end:Date.now()+dur*60000,startedAt:Date.now()};
   timerEl.hidden=false; tick=setInterval(updTimer,500); updTimer();
   window.onbeforeunload=()=>"Simulation en cours";

@@ -282,18 +282,94 @@ G.PR.push(function(){ // dictionnaire / chaînes
   const L=Array.from({length:6},()=>ri(1,6));const sq=[...new Set(L.filter(x=>x%2===0).map(x=>x*x))].length;
   return mk("PR","What does this Python code print?",num(sq),[num(L.filter(x=>x%2===0).length),num(new Set(L).size),num(L.length),num(sq+1)],`On garde les pairs de ${"["+L.join(", ")+"]"} : ${L.filter(x=>x%2===0).join(", ")||"aucun"}, on les met au carré, puis le set supprime les doublons → ${sq} élément(s).`,`lst = [${L.join(", ")}]\nresult = {x * x for x in lst if x % 2 == 0}\nprint(len(result))`)});
 
+/* ============ Formats tirés des exemples du guide officiel MBZUAI 2026 ============ */
+// Ajoute q.why : pour chaque mauvaise option, la raison de l'erreur (clé = texte de l'option)
+function withWhy(q,reasons){q.why={};q.o.forEach((s,i)=>{if(i!==q.a&&reasons[s])q.why[i]=reasons[s]});return q}
+const linT=(cs,vs)=>{let s="";cs.forEach((c,i)=>{if(c===0)return;const t=(Math.abs(c)===1?"":Math.abs(c)+" ")+vs[i];s+=s?(c<0?" − ":" + ")+t:(c<0?"−":"")+t});return s||"0"};
+
+G.AN.push(function(){ // système trigonométrique : tester les réponses
+  const SA=[["0",0],["π/2",1]],CB=[["0",1],["π/2",0],["π",-1]],TG=[["0",0],["π/4",1]],V=["sin α","cos β","tan γ"];
+  let M;do{M=[0,1,2].map(()=>[ri(-3,6),ri(-3,6),ri(-3,6)])}while(det3(M)===0||M.some(r=>r.filter(x=>x!==0).length<2));
+  const a=pk(SA),b=pk(CB),g=pk(TG),val=t=>[t[0][1],t[1][1],t[2][1]],T=t=>`(${t[0][0]}, ${t[1][0]}, ${t[2][0]})`;
+  const v=val([a,b,g]),rhs=M.map(r=>r[0]*v[0]+r[1]*v[1]+r[2]*v[2]);
+  const others=[];for(const x of SA)for(const y of CB)for(const z of TG)if(x!==a||y!==b||z!==g)others.push([x,y,z]);
+  const reasons={};
+  others.forEach(t=>{const w=val(t);const i=M.findIndex((r,k)=>r[0]*w[0]+r[1]*w[1]+r[2]*w[2]!==rhs[k]);const got=M[i][0]*w[0]+M[i][1]*w[1]+M[i][2]*w[2];
+    reasons[T(t)]=`Avec ${T(t)} : sin α = ${num(w[0])}, cos β = ${num(w[1])}, tan γ = ${num(w[2])}. L'équation ${i+1} donne ${num(got)} au lieu de ${num(rhs[i])}.`});
+  const code=M.map((r,i)=>`${linT(r,V)} = ${num(rhs[i])}`).join("\n");
+  const check=M.map((r,i)=>`éq. ${i+1} : ${r.map((c,j)=>pn(c)+"×"+pn(v[j])).join(" + ")} = ${num(rhs[i])} ✓`).join(" ; ");
+  return withWhy(mk("AN","Find angles (α, β, γ) such that the three equations below hold.",T([a,b,g]),shufR(others).map(T),
+    `Ne résous pas le système : teste les réponses proposées. Avec ${T([a,b,g])} : sin α = ${num(v[0])}, cos β = ${num(v[1])}, tan γ = ${num(v[2])}. ${check}. Une seule équation fausse suffit à éliminer une option.`,code),reasons);
+});
+
+G.PS.push(function(){ // tirage sans remise : k-ième boule (symétrie)
+  const r=ri(3,7),b=ri(2,5),n=r+b,second=R()<.65,kth=second?"second":"third";
+  const ans=fr(r,n),reasons={};
+  reasons[fr(r-1,n)]=`Ce calcul ne correspond à aucun cas : le haut baisse sans que le bas baisse.`;
+  reasons[fr(r-1,n-1)]=`Tu as supposé que la première boule était rouge. On ne connaît pas sa couleur : il faut tenir compte des deux cas.`;
+  reasons[fr(r*(r-1),n*(n-1))]=`C'est la probabilité que les deux premières boules soient rouges, pas seulement la ${second?"deuxième":"troisième"}.`;
+  reasons[fr(b,n)]=`C'est la probabilité de tirer une boule bleue.`;
+  reasons[fr(r,n-1)]=`Le dénominateur a baissé de 1 comme si on savait quelle boule est sortie. Sans information, la symétrie donne ${r}/${n}.`;
+  return withWhy(mk("PS",`A bag contains ${r} red and ${b} blue balls. Balls are drawn one after another without replacement. What is the probability that the ${kth} ball drawn is red?`,ans,shufR([fr(r-1,n-1),fr(r*(r-1),n*(n-1)),fr(b,n),fr(r,n-1),fr(r-1,n)]),
+    `Astuce de symétrie : tant qu'on ne sait rien des tirages précédents, chaque position a la même chance d'être rouge que la première : ${r}/${n} = ${ans}. Vérification pour la 2e boule : ${r}/${n} × ${r-1}/${n-1} + ${b}/${n} × ${r}/${n-1} = ${fr(r*(r-1)+b*r,n*(n-1))} = ${ans}.`),reasons);
+});
+
+G.PR.push(function(){ // pseudo-code : while et break, que s'affiche-t-il ?
+  const N=ri(5,12),S=m=>m*(m+1)/2,v=ri(0,3);
+  const V=[
+   [`sum = 0\ncounter = 1\nwhile (true)\n    sum = sum + counter\n    if (counter = ${N})\n        break\n    else\n        counter = counter + 1\n    end if\nend while\nprint (sum)`,S(N),`On ajoute d'abord, puis on teste : au passage où counter = ${N}, on ajoute encore ${N} avant le break.`],
+   [`sum = 0\ncounter = 1\nwhile (true)\n    if (counter = ${N})\n        break\n    end if\n    sum = sum + counter\n    counter = counter + 1\nend while\nprint (sum)`,S(N-1),`Le test vient avant l'ajout : quand counter vaut ${N}, on sort sans l'ajouter.`],
+   [`sum = 0\ncounter = 1\nwhile (counter < ${N})\n    sum = sum + counter\n    counter = counter + 1\nend while\nprint (sum)`,S(N-1),`La condition counter < ${N} devient fausse dès que counter vaut ${N} : ${N} n'est jamais ajouté.`],
+   [`sum = 0\ncounter = 0\nwhile (counter < ${N})\n    counter = counter + 1\n    sum = sum + counter\nend while\nprint (sum)`,S(N),`On augmente counter avant d'ajouter : il prend les valeurs 1 à ${N}, toutes ajoutées.`]
+  ];
+  const [code,ans,how]=V[v],reasons={};
+  reasons[num(S(N))]=`Tu as compté le dernier tour. Ici ${N} n'est jamais ajouté : regarde l'ordre entre le test et l'ajout.`;
+  reasons[num(S(N-1))]=`Tu as oublié le dernier ajout : la valeur ${N} est bien ajoutée avant que la boucle s'arrête.`;
+  reasons[num(S(N+1))]=`Un tour de trop : la boucle ne va jamais jusqu'à ${N+1}.`;
+  reasons["0"]=`La boucle s'exécute bien : la condition est vraie au départ (ou c'est while (true)).`;
+  return withWhy(mk("PR",'What does this pseudocode print? (Inside a condition, "=" means "is equal to".)',num(ans),[S(N),S(N-1),S(N+1),0].filter(x=>x!==ans).map(num),
+    `${how} Résultat : 1 + … + ${ans===S(N)?N:N-1} = ${num(ans)}. Méthode : regarde seulement les deux derniers tours, c'est là que se cache l'erreur d'une unité.`,code),reasons);
+});
+
+G.PR.push(function(){ // pseudo-code : quelle boucle while équivaut à la boucle for ?
+  const N=pk([10,20,50,100]),C="sum = 0; counter = 1; ";
+  const good=pk([`${C}while (counter ≤ ${N}) { sum = sum + counter; counter = counter + 1 }`,`${C}while (true) { sum = sum + counter; if (counter = ${N}) break; counter = counter + 1 }`]);
+  const bad={};
+  bad[`${C}while (counter < ${N}) { sum = sum + counter; counter = counter + 1 }`]=`La condition counter < ${N} arrête la boucle avant d'ajouter ${N} : elle calcule 1 + … + ${N-1}.`;
+  bad[`${C}while (true) { if (counter = ${N}) break; sum = sum + counter; counter = counter + 1 }`]=`Le break arrive avant l'ajout : ${N} n'est pas ajouté, on obtient 1 + … + ${N-1}.`;
+  bad[`${C}while (counter = ${N}) { sum = sum + counter; counter = counter + 1 }`]=`Au départ counter vaut 1, donc « counter = ${N} » est faux : la boucle ne tourne jamais et affiche 0.`;
+  bad[`${C}while (counter ≤ ${N}) { counter = counter + 1; sum = sum + counter }`]=`counter augmente avant l'ajout : on additionne 2 + … + ${N+1} au lieu de 1 + … + ${N}.`;
+  bad[`${C}while (counter ≤ ${N}) { sum = sum + counter }`]=`counter n'augmente jamais : la boucle ne s'arrête pas (boucle infinie).`;
+  return withWhy(mk("PR",`Which WHILE loop prints the same value as this FOR loop (each option then runs print(sum))?`,good,shufR(Object.keys(bad)),
+    `La boucle FOR additionne 1 + 2 + … + ${N} = ${N*(N+1)/2}. La bonne boucle doit (1) commencer à 1, (2) ajouter ${N} avant de s'arrêter, (3) augmenter counter à chaque tour. ${good.includes("true")?"Ici on ajoute d'abord, puis on teste : le break vient après l'ajout de "+N+".":"La condition ≤ "+N+" laisse passer le tour où counter = "+N+"."}`,
+    `sum = 0\ncounter = ${N}\nfor i = 1 to counter\n    sum = sum + i\nend\nprint (sum)`),bad);
+});
+
+G.PR.push(function(){ // recherche dans une liste chaînée ou un tableau non trié
+  const N=pk([8,16,50,100,1000,1024]),st=pk(["a singly linked list","an unsorted array"]),lg=Math.floor(Math.log2(N))+1,reasons={};
+  reasons[num(lg)]=`C'est la recherche dichotomique. Elle exige un tableau trié avec accès direct au milieu, ce que n'a pas ${st==="a singly linked list"?"une liste chaînée":"un tableau non trié"}.`;
+  reasons[num(N/2)]=`C'est environ le nombre moyen de comparaisons, pas le pire cas.`;
+  reasons[num(N-1)]=`Dans le pire cas (élément en dernière position ou absent), on compare les ${N} éléments, pas ${N-1}.`;
+  reasons["1"]=`C'est le meilleur cas (élément en tête), pas le pire.`;
+  return withWhy(mk("PR",`In the worst case, how many comparisons are needed to search ${st} of length ${N} for a given element?`,num(N),[num(lg),num(N/2),num(N-1),"1"],
+    `On ne peut que parcourir les éléments un par un depuis le début. Dans le pire cas, l'élément est le dernier ou absent : ${N} comparaisons, soit O(n).`),reasons);
+});
+
 // Leçon du site Apprendre correspondant à chaque générateur (même ordre que les G.xx.push ci-dessus)
 const GN={
   LA:["LA2","LA2","LA5","LA1","LA3","LA6","LA4","LA2","LA6","LA3","LA1","LA5"],
-  PS:["PS1","PS5","PS3","PS5","PS5","PS5","PS2","PS1","PS6","PS6","PS6","PS4","PS6"],
-  AN:["AN1","AN1","AN2","AN3","AN3","AN4","AN4","AN5","AN4","AN4"],
+  PS:["PS1","PS5","PS3","PS5","PS5","PS5","PS2","PS1","PS6","PS6","PS6","PS4","PS6","PS2"],
+  AN:["AN1","AN1","AN2","AN3","AN3","AN4","AN4","AN5","AN4","AN4","AN5"],
   ML:["ML3","ML5","ML5","ML4","ML1","ML1","ML5","ML4"],
-  PR:["PR4","PR4","PR1","PR4","PR5","PR4","PR5","PR5"]
+  PR:["PR4","PR4","PR1","PR4","PR5","PR4","PR5","PR5","PR4","PR4","PR5"]
 };
 
 // Construit k questions générées pour un sujet, de façon déterministe à partir de la graine
+// Formats des exemples officiels (ajoutés en dernier) : au moins un par simulation dans ces matières
+const OFFICIAL={AN:[10],PS:[13],PR:[8,9,10]};
 function genTopic(t,k,seed){
   R=RNG(seed);const order=shufR(G[t].map((_,i)=>i)),out=[];
+  if(OFFICIAL[t]&&k>0){const f=pk(OFFICIAL[t]);order.splice(order.indexOf(f),1);order.unshift(f)}
   for(let i=0;i<k;i++){const gi=order[i%order.length],q=G[t][gi]();q.n=GN[t][gi];out.push(q)}
   R=Math.random;return out;
 }

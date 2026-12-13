@@ -282,9 +282,18 @@ G.PR.push(function(){ // dictionnaire / chaînes
   const L=Array.from({length:6},()=>ri(1,6));const sq=[...new Set(L.filter(x=>x%2===0).map(x=>x*x))].length;
   return mk("PR","What does this Python code print?",num(sq),[num(L.filter(x=>x%2===0).length),num(new Set(L).size),num(L.length),num(sq+1)],`On garde les pairs de ${"["+L.join(", ")+"]"} : ${L.filter(x=>x%2===0).join(", ")||"aucun"}, on les met au carré, puis le set supprime les doublons → ${sq} élément(s).`,`lst = [${L.join(", ")}]\nresult = {x * x for x in lst if x % 2 == 0}\nprint(len(result))`)});
 
+// Leçon du site Apprendre correspondant à chaque générateur (même ordre que les G.xx.push ci-dessus)
+const GN={
+  LA:["LA2","LA2","LA5","LA1","LA3","LA6","LA4","LA2","LA6","LA3","LA1","LA5"],
+  PS:["PS1","PS5","PS3","PS5","PS5","PS5","PS2","PS1","PS6","PS6","PS6","PS4","PS6"],
+  AN:["AN1","AN1","AN2","AN3","AN3","AN4","AN4","AN5","AN4","AN4"],
+  ML:["ML3","ML5","ML5","ML4","ML1","ML1","ML5","ML4"],
+  PR:["PR4","PR4","PR1","PR4","PR5","PR4","PR5","PR5"]
+};
+
 // Construit k questions générées pour un sujet, de façon déterministe à partir de la graine
 function genTopic(t,k,seed){
   R=RNG(seed);const order=shufR(G[t].map((_,i)=>i)),out=[];
-  for(let i=0;i<k;i++){const q=G[t][order[i%order.length]]();out.push(q)}
+  for(let i=0;i<k;i++){const gi=order[i%order.length],q=G[t][gi]();q.n=GN[t][gi];out.push(q)}
   R=Math.random;return out;
 }

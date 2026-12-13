@@ -82,6 +82,28 @@
   .sect{font-size:19px;margin:28px 0 12px}
   .sim.rnd{border-style:dashed;background:#fbfcff}
   footer{text-align:center;font-size:13px;color:var(--muted);padding:20px}
+  /* Notions à revoir et rappels de cours */
+  .notions{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 24px;margin-bottom:18px}
+  .notion-row{border-top:1px solid var(--line);padding:10px 0}
+  .notion-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:600}
+  details.notion{margin-top:8px}
+  details.notion summary{cursor:pointer;color:var(--brand);font-weight:650;padding:4px 0}
+  .rev details.notion{margin-top:12px;border-top:1px dashed var(--line);padding-top:8px}
+  .mini-card{background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
+  .mini-card h4{margin:0 0 8px;font-size:16px}
+  .mini-html{font-size:15px;line-height:1.55}
+  .mini-html .ex,.mini-html .piege,.mini-html .retiens{padding:8px 12px;border-radius:8px;margin:10px 0;border-left:4px solid}
+  .mini-html .ex{background:#f8fafc;border-color:#94a3b8}
+  .mini-html .piege{background:var(--bad-soft);border-color:var(--bad)}
+  .mini-html .retiens{background:var(--ok-soft);border-color:var(--ok)}
+  .mini-html table.t{border-collapse:collapse;margin:10px 0;display:block;overflow-x:auto;font-size:14px}
+  .mini-html table.t th,.mini-html table.t td{border:1px solid #cbd5e1;padding:4px 8px;text-align:left;white-space:nowrap}
+  .mini-html table.t th{background:#f1f5f9}
+  .mini-html pre.code{white-space:pre-wrap;word-break:break-word;font-size:13.5px;margin:10px 0}
+  .lesson-link{display:inline-block;margin-top:4px;font-weight:650;color:var(--brand)}
+  .answer-cmp{margin:12px 0 0;padding:10px 14px;border:1px solid var(--line);border-radius:8px;display:grid;gap:6px}
+  .answer-cmp .yours{color:var(--bad)} .answer-cmp .correct{color:var(--ok)}
+  .why-wrong{margin-top:10px;padding:10px 14px;background:var(--warn-soft);border-radius:8px;font-size:15px}
 </style>
 </head>
 <body>
@@ -92,6 +114,13 @@
 <script src="questions.js" charset="utf-8"></script>
 <script src="bank2.js" charset="utf-8"></script>
 <script src="gen.js" charset="utf-8"></script>
+<script src="notions.js" charset="utf-8"></script>
+<script>const COURSE=[];</script>
+<script src="cours/la.js" charset="utf-8"></script>
+<script src="cours/ps.js" charset="utf-8"></script>
+<script src="cours/an.js" charset="utf-8"></script>
+<script src="cours/ml.js" charset="utf-8"></script>
+<script src="cours/pr.js" charset="utf-8"></script>
 <script>
 const TOPICS={LA:"Algèbre linéaire",PS:"Probabilités & statistiques",AN:"Analyse & optimisation",ML:"Machine Learning",PR:"Programmation & algorithmes"};
 const COLORS={LA:"#1d4ed8",PS:"#7c3aed",AN:"#0e7490",ML:"#c2410c",PR:"#15803d"};
@@ -106,7 +135,7 @@ let S=null, tick=null;
 
 // ---------- Banque ----------
 const BANK={};
-SIMS.flat().concat(EXTRA).forEach(q=>{(BANK[q.t]=BANK[q.t]||[]).push(q)});
+SIMS.flat().concat(EXTRA).forEach((q,i)=>{if(typeof HAND_N!=="undefined")q.n=HAND_N[i];(BANK[q.t]=BANK[q.t]||[]).push(q)});
 const ORDER={};
 for(const t in BANK){R=RNG(hashStr("bank-"+t));ORDER[t]=shufR(BANK[t])}R=Math.random;
 function handPick(mode,i,t){
@@ -241,7 +270,9 @@ function finish(auto){
   const score=S.qs.reduce((s,q,k)=>s+(S.ans[k]===q.a?1:0),0);
   const by={}; S.qs.forEach((q,k)=>{by[q.t]=by[q.t]||{ok:0,n:0};by[q.t].n++;if(S.ans[k]===q.a)by[q.t].ok++});
   const hist=load(),id=S.mode+"-"+S.sim; (hist[id]=hist[id]||[]).push({score,date:Date.now(),time:used,by}); save(hist);
-  S.result={score,used,auto,by}; S.filter="all";
+  S.result={score,used,auto,by};
+  // Par défaut, la correction s'ouvre sur les erreurs et les oublis
+  S.filter=S.qs.some((q,k)=>S.ans[k]!==q.a)?"wrong":"all";
   results(); window.scrollTo(0,0);
 }
 
@@ -250,31 +281,71 @@ function results(){
   const {score,used,auto,by}=S.result, n=S.qs.length, pct=Math.round(score/n*100);
   const v=pct>=75?["v-ok","Très bon niveau. Continue à t'entraîner en conditions réelles."]:pct>=55?["v-mid","Niveau correct. Retravaille les matières les plus faibles ci-dessous."]:["v-bad","À renforcer. Reprends les notions des matières en rouge dans le cours, puis refais cette simulation."];
   const f=S.filter;
-  const list=S.qs.map((q,k)=>({q,k,st:S.ans[k]===null?"skip":S.ans[k]===q.a?"ok":"bad"})).filter(x=>f==="all"||(f==="wrong"?x.st!=="ok":x.q.t===f));
+  const all=S.qs.map((q,k)=>({q,k,st:S.ans[k]===null?"skip":S.ans[k]===q.a?"ok":"bad"}));
+  const list=all.filter(x=>f==="all"||(f==="wrong"?x.st!=="ok":x.q.t===f));
+  const nWrong=all.filter(x=>x.st!=="ok").length;
+  // Notions à revoir : erreurs et oublis regroupés par leçon
+  const cnt={};all.forEach(x=>{if(x.st!=="ok"&&x.q.n&&findLessonC(x.q.n))cnt[x.q.n]=(cnt[x.q.n]||0)+1});
+  const notions=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
   app.innerHTML=`
   <section class="score">
     <div><div class="muted">${esc(S.name)}</div><div class="big">${score} / ${n}</div><div class="muted">${pct} % · temps utilisé ${mmss(used)} / ${mmss(S.dur)}${auto?" · temps écoulé":""}</div></div>
     <div style="flex:1;min-width:240px"><span class="verdict ${v[0]}">${v[1]}</span></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" onclick="home()">← Accueil</button><button class="btn primary" onclick="start('${S.mode}',${S.sim==="rnd"?"'rnd'":S.sim})">Refaire</button></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" onclick="home()">← Accueil</button><button class="btn" onclick="start('${S.mode}',${S.sim==="rnd"?"'rnd'":S.sim})">Refaire</button>
+    ${nWrong?`<button class="btn primary" onclick="S.filter='wrong';results();document.getElementById('correction').scrollIntoView({behavior:'smooth'})">Voir la correction de mes ${nWrong} erreur${nWrong>1?"s":""} ↓</button>`:""}</div>
   </section>
   <section class="topics"><b>Score par matière</b>
     ${Object.keys(TOPICS).filter(t=>by[t]).map(t=>{const p=Math.round(by[t].ok/by[t].n*100);const c=p>=75?"var(--ok)":p>=50?"var(--warn)":"var(--bad)";
       return `<div class="trow"><span>${TOPICS[t]}</span><div class="track"><div class="fill" style="width:${p}%;background:${c}"></div></div><b style="text-align:right">${by[t].ok}/${by[t].n}</b></div>`}).join("")}
   </section>
-  <h2 style="font-size:20px;margin:24px 0 4px">Correction détaillée</h2>
+  <section class="notions"><b>Notions à revoir</b>
+    ${notions.length?`<p class="muted" style="margin:4px 0 8px">Les leçons où tu as fait des erreurs, de la plus touchée à la moins touchée. Ouvre le cours pour revoir la notion.</p>`+notions.map(id=>{const {part,lesson}=findLessonC(id);
+      return `<div class="notion-row"><div class="notion-head"><span>${esc(lesson.title)}</span><span class="tag" style="background:${COLORS[part.id]}1a;color:${COLORS[part.id]}">${TOPICS[part.id]}</span><span class="muted">${cnt[id]} erreur${cnt[id]>1?"s":""}</span></div>
+        <details class="notion" data-lesson="${id}"><summary>📖 Revoir le cours</summary><div class="notion-body"></div></details></div>`}).join(""):`<p class="muted" style="margin:6px 0 0">Aucune erreur : rien à revoir. Bravo !</p>`}
+  </section>
+  <h2 id="correction" style="font-size:20px;margin:24px 0 4px;scroll-margin-top:70px">Correction détaillée</h2>
   <div class="filters">
     <button class="btn ${f==="all"?"on":""}" onclick="S.filter='all';results()">Toutes</button>
     <button class="btn ${f==="wrong"?"on":""}" onclick="S.filter='wrong';results()">Erreurs et oublis</button>
     ${Object.keys(TOPICS).map(t=>`<button class="btn ${f===t?"on":""}" onclick="S.filter='${t}';results()">${TOPICS[t]}</button>`).join("")}
   </div>
-  ${list.length?list.map(({q,k,st})=>`
-   <div class="rev ${st}">
+  ${list.length?list.map(({q,k,st})=>{
+    const letter=oi=>L[q.order.indexOf(oi)];
+    const fl=st!=="ok"&&q.n?findLessonC(q.n):null;
+    return `
+   <div class="rev ${st}" id="rev-${k}">
     <div class="qhead"><b>Question ${k+1} · ${st==="ok"?"✔ Correcte":st==="bad"?"✘ Incorrecte":"○ Sans réponse"}</b><span class="tag" style="background:${COLORS[q.t]}1a;color:${COLORS[q.t]}">${TOPICS[q.t]}</span></div>
     <div class="qtext" style="font-size:16px">${fmt(q.q)}</div>
     ${q.c?`<pre>${esc(q.c)}</pre>`:""}
     ${q.order.map((oi,pos)=>`<div class="ropt ${oi===q.a?"right":S.ans[k]===oi?"wrong":""}"><b>${L[pos]}.</b> ${fmt(q.o[oi])}${oi===q.a?" ✔":S.ans[k]===oi?" ← ta réponse":""}</div>`).join("")}
-    <div class="expl"><b>Explication :</b> ${fmt(q.e)}</div>
-   </div>`).join(""):`<p class="muted">Aucune question dans ce filtre.</p>`}`;
+    ${st==="ok"?`<div class="expl"><b>Explication :</b> ${fmt(q.e)}</div>`:`
+    <div class="answer-cmp">
+      <div class="yours">✘ Ta réponse : ${S.ans[k]===null?"aucune":`<b>${letter(S.ans[k])}.</b> ${fmt(q.o[S.ans[k]])}`}</div>
+      <div class="correct">✔ Bonne réponse : <b>${letter(q.a)}.</b> ${fmt(q.o[q.a])}</div>
+    </div>
+    ${q.why&&S.ans[k]!==null&&q.why[S.ans[k]]?`<div class="why-wrong"><b>Pourquoi ta réponse est fausse :</b> ${fmt(q.why[S.ans[k]])}</div>`:""}
+    <div class="expl"><b>Pourquoi c'est la bonne réponse :</b> ${fmt(q.e)}</div>
+    ${fl?`<details class="notion" data-lesson="${q.n}"><summary>📖 Rappel de cours : ${esc(fl.lesson.title)}</summary><div class="notion-body"></div></details>`:""}`}
+   </div>`}).join(""):`<p class="muted">Aucune question dans ce filtre.</p>`}`;
+  // Le cours n'est inséré qu'à la première ouverture d'un encadré, pour garder la page légère
+  app.querySelectorAll("details.notion").forEach(d=>d.addEventListener("toggle",()=>{
+    const body=d.querySelector(".notion-body");
+    if(d.open&&!body.dataset.done){body.innerHTML=lessonCards(d.dataset.lesson);body.dataset.done="1"}
+  }));
+}
+
+// ---------- Rappels de cours (contenu du site Apprendre, dossier cours/) ----------
+function findLessonC(id){
+  if(typeof COURSE==="undefined")return null;
+  for(const part of COURSE)for(const lesson of part.lessons||[])if(lesson.id===id)return {part,lesson};
+  return null;
+}
+// Le HTML du cours est rédigé par nous : on convertit seulement les matrices, sans échapper
+function courseHtml(s){return String(s||"").replace(/\{\{M:([^}]+)\}\}/g,(_,m)=>'<table class="mx">'+m.split(";").map(r=>"<tr>"+r.split(",").map(c=>"<td>"+c.trim()+"</td>").join("")+"</tr>").join("")+"</table>")}
+function lessonCards(id){
+  const f=findLessonC(id);if(!f)return "";
+  const cards=(f.lesson.steps||[]).filter(s=>s.type==="learn").map(s=>`<div class="mini-card"><h4>${courseHtml(s.title)}</h4><div class="mini-html">${courseHtml(s.html)}</div></div>`).join("");
+  return cards+`<a class="lesson-link" target="_blank" rel="noopener" href="https://paul-kombetto1.github.io/apprendre-mbzuai/#/lesson/${encodeURIComponent(id)}">Faire la leçon complète avec ses exercices ↗</a>`;
 }
 home();
 </script>
